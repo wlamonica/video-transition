@@ -6,7 +6,6 @@ from utils.video_lookup import RESOLUTION_PRESETS
 from video_transition.transition_methods.registry import register
 
 WORKING_RESOLUTION_PRESET = "240p"  # key into RESOLUTION_PRESETS; affects only where the cut is computed
-NUM_SAMPLE_FRAMES = 12  # frames sampled across the overlap window for the cut
 SPATIAL_WEIGHT = 1.0  # scales the neighbor (smoothness) term against the per-pixel data cost
 
 # Large enough to dominate any real diff-based edge weight (raw L1 over uint8 RGB tops out at 765)
@@ -82,20 +81,26 @@ def _upsample_nearest(switch_idx: np.ndarray, target_height: int, target_width: 
 
 
 @register("graphcut")
-def graphcut(start_clip, end_clip, intersection_window: float):
+def graphcut(start_clip, end_clip, intersection_window: float, intersection_frames: int):
+    if intersection_frames < 2:
+        raise ValueError(
+            f"graphcut needs at least 2 sampled frames across the overlap window, got "
+            f"{intersection_frames} (derived from --intersection-frames/--intersection-seconds)."
+        )
+
     working_width, working_height = RESOLUTION_PRESETS[WORKING_RESOLUTION_PRESET]
     start_resized = start_clip.resized(new_size=(working_width, working_height))
     end_resized = end_clip.resized(new_size=(working_width, working_height))
 
     start_overlap_begin = start_clip.duration - intersection_window
-    sample_times = np.linspace(0, intersection_window, NUM_SAMPLE_FRAMES)
+    sample_times = np.linspace(0, intersection_window, intersection_frames)
     start_frames = np.stack(
         [start_resized.get_frame(start_overlap_begin + t) for t in sample_times]
     )
     end_frames = np.stack([end_resized.get_frame(t) for t in sample_times])
 
     switch_idx = compute_switch_time_map(start_frames, end_frames, SPATIAL_WEIGHT)
-    switch_time_map = switch_idx / (NUM_SAMPLE_FRAMES - 1) * intersection_window
+    switch_time_map = switch_idx / (intersection_frames - 1) * intersection_window
     switch_time_map_full = _upsample_nearest(switch_time_map, start_clip.h, start_clip.w)
 
     def make_frame(t):

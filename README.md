@@ -79,7 +79,7 @@ Join a start and end video together using a named transition method.
 python -m video_transition.transition \
   --video-num 001 \
   --method cut \
-  --intersection-window 1.0
+  --intersection-seconds 1.0
 ```
 
 Or specify the two clips explicitly instead of `--video-num`:
@@ -89,7 +89,7 @@ python -m video_transition.transition \
   --start-file 001_start.mp4 \
   --end-file 001_end.mp4 \
   --method cut \
-  --intersection-window 1.0
+  --intersection-frames 24
 ```
 
 | Flag | Required | Default | Description |
@@ -98,27 +98,37 @@ python -m video_transition.transition \
 | `--start-file` / `--end-file` | (see above) | | Explicit filenames, used together instead of `--video-num` |
 | `--input-dir` | no | `videos/originals` | Directory to resolve clips from |
 | `--method` | yes | | Transition method name (`cut` or `graphcut`) |
-| `--intersection-window` | yes | | Seconds of overlap between the two clips; must be `> 0` and `<=` the shorter clip's duration |
+| `--intersection-frames` | one of this or `--intersection-seconds` | | Overlap window as a frame count (converted to seconds via the start clip's fps) |
+| `--intersection-seconds` | one of this or `--intersection-frames` | | Overlap window in seconds (converted to a frame count via the start clip's fps); must be `> 0` and `<=` the shorter clip's duration |
 | `--output-name` | no | `<start_num>[-<end_num>]-<method>` | Output filename stem |
 | `--output-dir` | no | `videos/outputs` | Directory to write the result to |
 | `--output-ext` | no | `mp4` | Output file extension |
 
-The `cut` method removes half of `--intersection-window` from the tail of the start
+Exactly one of `--intersection-frames`/`--intersection-seconds` must be given; whichever
+one is passed, the other is derived from it via the start clip's fps, and both the
+resolved seconds and frame count are passed to the transition method (`cut` ignores the
+frame count; `graphcut` uses it as its sample count, see below).
+
+The `cut` method removes half of the intersection window from the tail of the start
 clip and the same amount from the head of the end clip, then concatenates them — a
 single hard switch for the whole frame, at the midpoint.
 
 The `graphcut` method instead lets both clips play simultaneously for the full
-`--intersection-window`, and finds a spatiotemporal min-cut (Kwatra et al.'s
-"Graphcut Textures" formulation) over that window so that **each pixel picks its own
-switch time** from start-clip content to end-clip content, rather than one global
-switch instant. A spatial-coherence term discourages neighboring pixels from
-switching at very different times unless the two clips actually look different
-there, producing a smooth, content-aware seam that sweeps through the frame instead
-of a flat cut. It downsamples to `240p` internally to keep the min-cut solve
-tractable (tuned via constants at the top of
+intersection window, sampling exactly `--intersection-frames` (or the frame count
+derived from `--intersection-seconds`) frames across it, and finds a spatiotemporal
+min-cut (Kwatra et al.'s "Graphcut Textures" formulation) over that window so that
+**each pixel picks its own switch time** from start-clip content to end-clip content,
+rather than one global switch instant. A spatial-coherence term discourages
+neighboring pixels from switching at very different times unless the two clips
+actually look different there, producing a smooth, content-aware seam that sweeps
+through the frame instead of a flat cut. It downsamples to `240p` internally to keep
+the min-cut solve tractable (tuned via constants at the top of
 `video_transition/transition_methods/graphcut.py`) before upsampling the result to
 blend the full-resolution output; audio is silent for the duration of the overlap
-window in this first version. Requires the `PyMaxflow` dependency (see Setup).
+window in this first version. Requires the `PyMaxflow` dependency (see Setup). Note
+that the min-cut's cost scales with sample-frame count × working resolution, so a
+long `--intersection-seconds` window at a high fps can be slow — pass
+`--intersection-frames` directly to control that cost independent of the clip's fps.
 
 New transition methods are registered in `video_transition/transition_methods/`.
 
@@ -131,7 +141,7 @@ would occur.
 ```bash
 python -m view.viewer \
   --video-num 001 \
-  --intersection-window 1.0 \
+  --intersection-seconds 1.0 \
   --transitioned-file 001-cut.mp4
 ```
 
@@ -140,7 +150,8 @@ python -m view.viewer \
 | `--video-num` | one of this or the two `--*-file` flags | | Looks up `<num>_start.*` / `<num>_end.*` in `--input-dir` |
 | `--start-file` / `--end-file` | (see above) | | Explicit filenames, used together instead of `--video-num` |
 | `--input-dir` | no | `videos/originals` | Directory to resolve start/end clips from |
-| `--intersection-window` | yes | | Seconds of overlap, used to time the end clip's delayed start |
+| `--intersection-frames` | one of this or `--intersection-seconds` | | Overlap window as a frame count (converted to seconds via the start clip's fps), used to time the end clip's delayed start |
+| `--intersection-seconds` | one of this or `--intersection-frames` | | Overlap window in seconds, used to time the end clip's delayed start |
 | `--transitioned-file` | no | | If given, also shows this rendered transition output alongside start/end |
 | `--transitioned-dir` | no | `videos/outputs` | Directory to resolve `--transitioned-file` from |
 | `--output-html` | no | `view/_generated/<video_num or filenames>.html` | Path to write the viewer page to |

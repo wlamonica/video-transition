@@ -3,7 +3,7 @@ from pathlib import Path
 
 from moviepy import VideoFileClip
 
-from utils.validation import validate_intersection_window
+from utils.validation import resolve_intersection_window, validate_intersection_window
 from utils.video_lookup import parse_filename, resolve_start_end
 from video_transition.transition_methods import get_method
 
@@ -28,7 +28,8 @@ def run_transition(
     start_path: Path,
     end_path: Path,
     method: str,
-    intersection_window: float,
+    intersection_frames: int | None,
+    intersection_seconds: float | None,
     output_dir: Path,
     output_name: str | None,
     output_ext: str,
@@ -36,9 +37,12 @@ def run_transition(
     start_clip = VideoFileClip(str(start_path))
     end_clip = VideoFileClip(str(end_path))
     try:
+        intersection_window, num_frames = resolve_intersection_window(
+            intersection_frames, intersection_seconds, start_clip.fps
+        )
         validate_intersection_window(intersection_window, start_clip.duration, end_clip.duration)
         method_fn = get_method(method)
-        output_clip = method_fn(start_clip, end_clip, intersection_window)
+        output_clip = method_fn(start_clip, end_clip, intersection_window, num_frames)
         try:
             name = output_name or default_output_name(start_path, end_path, method)
             output_dir.mkdir(parents=True, exist_ok=True)
@@ -59,7 +63,8 @@ def main() -> None:
     parser.add_argument("--end-file")
     parser.add_argument("--input-dir", default=str(REPO_ROOT / "videos" / "originals"))
     parser.add_argument("--method", required=True)
-    parser.add_argument("--intersection-window", required=True, type=float)
+    parser.add_argument("--intersection-frames", type=int)
+    parser.add_argument("--intersection-seconds", type=float)
     parser.add_argument("--output-name")
     parser.add_argument("--output-dir", default=str(REPO_ROOT / "videos" / "outputs"))
     parser.add_argument("--output-ext", default="mp4")
@@ -73,7 +78,8 @@ def main() -> None:
         start_path,
         end_path,
         args.method,
-        args.intersection_window,
+        args.intersection_frames,
+        args.intersection_seconds,
         Path(args.output_dir),
         args.output_name,
         args.output_ext,

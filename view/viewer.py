@@ -6,7 +6,7 @@ from pathlib import Path
 
 from moviepy import VideoFileClip
 
-from utils.validation import validate_intersection_window
+from utils.validation import resolve_intersection_window, validate_intersection_window
 from utils.video_lookup import resolve_start_end
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -98,7 +98,8 @@ TRANSITIONED_BLOCK_TEMPLATE = """<div class="col">
 def build_view_html(
     start_path: Path,
     end_path: Path,
-    intersection_window: float,
+    intersection_frames: int | None,
+    intersection_seconds: float | None,
     output_html: Path,
     transitioned_path: Path | None = None,
 ) -> Path:
@@ -107,10 +108,12 @@ def build_view_html(
     try:
         start_duration = start_clip.duration
         end_duration = end_clip.duration
+        fps = start_clip.fps
     finally:
         start_clip.close()
         end_clip.close()
 
+    intersection_window, _ = resolve_intersection_window(intersection_frames, intersection_seconds, fps)
     validate_intersection_window(intersection_window, start_duration, end_duration)
     end_delay = start_duration - intersection_window
 
@@ -141,7 +144,8 @@ def main() -> None:
     parser.add_argument("--start-file")
     parser.add_argument("--end-file")
     parser.add_argument("--input-dir", default=str(REPO_ROOT / "videos" / "originals"))
-    parser.add_argument("--intersection-window", required=True, type=float)
+    parser.add_argument("--intersection-frames", type=int)
+    parser.add_argument("--intersection-seconds", type=float)
     parser.add_argument("--transitioned-file")
     parser.add_argument("--transitioned-dir", default=str(REPO_ROOT / "videos" / "outputs"))
     parser.add_argument("--output-html")
@@ -165,7 +169,9 @@ def main() -> None:
         label = args.video_num or f"{start_path.stem}_{end_path.stem}"
         output_html = GENERATED_DIR / f"{label}.html"
 
-    output_html = build_view_html(start_path, end_path, args.intersection_window, output_html, transitioned_path)
+    output_html = build_view_html(
+        start_path, end_path, args.intersection_frames, args.intersection_seconds, output_html, transitioned_path
+    )
 
     print(f"Wrote {output_html}")
     print(f"Open: file://{output_html.resolve()}")

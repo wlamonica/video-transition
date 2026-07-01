@@ -1,6 +1,6 @@
 from typing import Callable
 
-TransitionMethod = Callable[["VideoFileClip", "VideoFileClip", float], "VideoClip"]
+TransitionMethod = Callable[["VideoFileClip", "VideoFileClip", float, int], "VideoClip"]
 
 REGISTRY: dict[str, TransitionMethod] = {}
 
