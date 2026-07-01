@@ -1,0 +1,13 @@
+videos/originals/*
+!videos/originals/.gitkeep
+videos/preprocessed/*
+!videos/preprocessed/.gitkeep
+videos/outputs/*
+!videos/outputs/.gitkeep
+
+view/_generated/*
+!view/_generated/.gitkeep
+
+__pycache__/
+*.pyc
+.pytest_cache/

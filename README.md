@@ -1,0 +1,142 @@
+# Video Transitioning
+
+Playing around with Computer Vision methods for seamless/stylized video transitions.
+
+## Setup
+
+```bash
+pip install moviepy pytest
+```
+
+All commands below are run as modules from the repo root (so the internal
+`utils`/`video_transition` packages resolve), e.g. `python -m preprocessing.cut ...`.
+
+## Filename convention
+
+Scripts that accept `--video-num` look for files named `<video_num>_<suffix>.<ext>`
+(video_num is 3 digits) under `videos/originals/`, e.g. `001_start.mp4` / `001_end.mp4`.
+You can bypass this by passing explicit filenames instead (`--start-file`/`--end-file`
+or `--input-file`).
+
+## `preprocessing/cut.py`
+
+Cut a fixed number of seconds off the head or tail of a video.
+
+```bash
+python -m preprocessing.cut \
+  --input-file 001_start.mp4 \
+  --edge tail \
+  --seconds 3.0
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--input-file` | yes | | Filename to read, resolved under `--input-dir` |
+| `--input-dir` | no | `videos/originals` | Directory containing the input file |
+| `--output-dir` | no | `videos/preprocessed` | Directory to write the trimmed video to |
+| `--edge` | yes | | `head` or `tail` — which end to trim |
+| `--seconds` | yes | | Seconds to remove (must be `> 0` and `<` clip duration) |
+
+Output is named `<video_num>_<suffix>__cut<edge>-<seconds>s.<ext>`.
+
+## `preprocessing/reset_resolution.py`
+
+Resize a video to a named resolution preset or explicit dimensions.
+
+```bash
+python -m preprocessing.reset_resolution \
+  --input-file 001_start.mp4 \
+  --preset 144p
+```
+
+```bash
+python -m preprocessing.reset_resolution \
+  --input-file 001_start.mp4 \
+  --height 480
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--input-file` | yes | | Filename to read, resolved under `--input-dir` |
+| `--input-dir` | no | `videos/originals` | Directory containing the input file |
+| `--output-dir` | no | `videos/preprocessed` | Directory to write the resized video to |
+| `--preset` | no* | | One of `144p, 240p, 360p, 480p, 720p, 1080p, 1440p, 2160p` |
+| `--height` | no* | | Target height in px (preserves aspect ratio if `--width` omitted) |
+| `--width` | no* | | Target width in px (preserves aspect ratio if `--height` omitted) |
+
+\* Pass either `--preset`, or one/both of `--height`/`--width` — not a mix of preset
+and explicit dims. If both `--height` and `--width` are given, the output is stretched
+to exactly that size instead of preserving aspect ratio.
+
+Output is named `<video_num>_<suffix>__<tag>.<ext>` where `<tag>` is the preset name
+or `<width>x<height>`.
+
+## `video_transition/transition.py`
+
+Join a start and end video together using a named transition method.
+
+```bash
+python -m video_transition.transition \
+  --video-num 001 \
+  --method cut \
+  --intersection-window 1.0
+```
+
+Or specify the two clips explicitly instead of `--video-num`:
+
+```bash
+python -m video_transition.transition \
+  --start-file 001_start.mp4 \
+  --end-file 001_end.mp4 \
+  --method cut \
+  --intersection-window 1.0
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--video-num` | one of this or the two `--*-file` flags | | 3-digit id used to look up `<num>_start.*` / `<num>_end.*` in `--input-dir` |
+| `--start-file` / `--end-file` | (see above) | | Explicit filenames, used together instead of `--video-num` |
+| `--input-dir` | no | `videos/originals` | Directory to resolve clips from |
+| `--method` | yes | | Transition method name (currently: `cut`) |
+| `--intersection-window` | yes | | Seconds of overlap between the two clips; must be `> 0` and `<=` the shorter clip's duration |
+| `--output-name` | no | `<start_num>[-<end_num>]-<method>` | Output filename stem |
+| `--output-dir` | no | `videos/outputs` | Directory to write the result to |
+| `--output-ext` | no | `mp4` | Output file extension |
+
+The `cut` method removes half of `--intersection-window` from the tail of the start
+clip and the same amount from the head of the end clip, then concatenates them.
+New transition methods are registered in `video_transition/transition_methods/`.
+
+## `view/viewer.py`
+
+Generate a static HTML page that plays the start/end (and optionally the transitioned
+output) clips side-by-side, synced so the end clip kicks in where the transition
+would occur.
+
+```bash
+python -m view.viewer \
+  --video-num 001 \
+  --intersection-window 1.0 \
+  --transitioned-file 001-cut.mp4
+```
+
+| Flag | Required | Default | Description |
+|---|---|---|---|
+| `--video-num` | one of this or the two `--*-file` flags | | Looks up `<num>_start.*` / `<num>_end.*` in `--input-dir` |
+| `--start-file` / `--end-file` | (see above) | | Explicit filenames, used together instead of `--video-num` |
+| `--input-dir` | no | `videos/originals` | Directory to resolve start/end clips from |
+| `--intersection-window` | yes | | Seconds of overlap, used to time the end clip's delayed start |
+| `--transitioned-file` | no | | If given, also shows this rendered transition output alongside start/end |
+| `--transitioned-dir` | no | `videos/outputs` | Directory to resolve `--transitioned-file` from |
+| `--output-html` | no | `view/_generated/<video_num or filenames>.html` | Path to write the viewer page to |
+| `--serve` | no | off | If set, starts `python -m http.server` in the output directory after writing |
+| `--port` | no | `8000` | Port used when `--serve` is set |
+
+Open the printed `file://...` path in a browser, or use `--serve` to view it over
+HTTP, and click "Play All" to watch the two clips play in sync.
+
+## Tests
+
+```bash
+pytest
+```
