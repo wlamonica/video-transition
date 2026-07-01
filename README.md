@@ -5,7 +5,7 @@ Playing around with Computer Vision methods for seamless/stylized video transiti
 ## Setup
 
 ```bash
-pip install moviepy pytest
+pip install -r requirements.txt
 ```
 
 All commands below are run as modules from the repo root (so the internal
@@ -97,14 +97,29 @@ python -m video_transition.transition \
 | `--video-num` | one of this or the two `--*-file` flags | | 3-digit id used to look up `<num>_start.*` / `<num>_end.*` in `--input-dir` |
 | `--start-file` / `--end-file` | (see above) | | Explicit filenames, used together instead of `--video-num` |
 | `--input-dir` | no | `videos/originals` | Directory to resolve clips from |
-| `--method` | yes | | Transition method name (currently: `cut`) |
+| `--method` | yes | | Transition method name (`cut` or `graphcut`) |
 | `--intersection-window` | yes | | Seconds of overlap between the two clips; must be `> 0` and `<=` the shorter clip's duration |
 | `--output-name` | no | `<start_num>[-<end_num>]-<method>` | Output filename stem |
 | `--output-dir` | no | `videos/outputs` | Directory to write the result to |
 | `--output-ext` | no | `mp4` | Output file extension |
 
 The `cut` method removes half of `--intersection-window` from the tail of the start
-clip and the same amount from the head of the end clip, then concatenates them.
+clip and the same amount from the head of the end clip, then concatenates them — a
+single hard switch for the whole frame, at the midpoint.
+
+The `graphcut` method instead lets both clips play simultaneously for the full
+`--intersection-window`, and finds a spatiotemporal min-cut (Kwatra et al.'s
+"Graphcut Textures" formulation) over that window so that **each pixel picks its own
+switch time** from start-clip content to end-clip content, rather than one global
+switch instant. A spatial-coherence term discourages neighboring pixels from
+switching at very different times unless the two clips actually look different
+there, producing a smooth, content-aware seam that sweeps through the frame instead
+of a flat cut. It downsamples to `240p` internally to keep the min-cut solve
+tractable (tuned via constants at the top of
+`video_transition/transition_methods/graphcut.py`) before upsampling the result to
+blend the full-resolution output; audio is silent for the duration of the overlap
+window in this first version. Requires the `PyMaxflow` dependency (see Setup).
+
 New transition methods are registered in `video_transition/transition_methods/`.
 
 ## `view/viewer.py`
