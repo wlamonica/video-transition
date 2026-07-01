@@ -6,10 +6,10 @@ from moviepy import VideoFileClip
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def video_info(input_path: Path) -> tuple[float, int, int]:
+def video_info(input_path: Path) -> tuple[float, int, int, float]:
     clip = VideoFileClip(str(input_path))
     try:
-        return clip.duration, clip.w, clip.h
+        return clip.duration, clip.w, clip.h, clip.fps
     finally:
         clip.close()
 
@@ -24,8 +24,8 @@ def main() -> None:
     if not input_path.is_file():
         raise FileNotFoundError(f"Input file not found: {input_path}")
 
-    duration, width, height = video_info(input_path)
-    print(f"{input_path}: {duration:.2f}s, {width}x{height}")
+    duration, width, height, fps = video_info(input_path)
+    print(f"{input_path}: {duration:.2f}s, {width}x{height}, {fps}fps")
 
 
 if __name__ == "__main__":
